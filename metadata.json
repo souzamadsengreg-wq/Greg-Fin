@@ -1,0 +1,8 @@
+{
+  "name": "GregInvest",
+  "description": "A comprehensive finance manager for tracking income, expenses, and investments with AI-powered insights.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
