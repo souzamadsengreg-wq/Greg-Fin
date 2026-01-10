@@ -93,6 +93,10 @@ const App: React.FC = () => {
     }
   };
 
+  const handleAddCard = (newCard: Omit<CreditCard, 'id'>) => {
+    setCards(prev => [...prev, { ...newCard, id: crypto.randomUUID() }]);
+  };
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50">
       <nav className="w-full md:w-64 bg-slate-900 text-white p-6 flex flex-col sticky top-0 md:h-screen z-50">
@@ -136,46 +140,62 @@ const App: React.FC = () => {
                 cards={cards} 
                 expenseCategories={expenseCategories}
                 incomeCategories={incomeCategories}
+                onGoToCards={() => setActiveTab('credit-card')}
               />
             </div>
             <div className="lg:col-span-2">
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
-                <div className="p-6 border-b border-slate-50 font-bold text-slate-800 uppercase text-xs tracking-widest">
-                  {activeTab === 'transactions' ? 'Transações Recentes' : 'Lançamentos no Cartão'}
-                </div>
-                <table className="w-full text-left">
-                  <thead className="bg-slate-50 text-slate-400 text-[10px] uppercase font-black">
-                    <tr>
-                      <th className="px-6 py-4">Data</th>
-                      <th className="px-6 py-4">Descrição</th>
-                      <th className="px-6 py-4 text-right">Valor</th>
-                      <th className="px-6 py-4 text-center">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {transactions
-                      .filter(t => activeTab === 'transactions' ? t.method !== PaymentMethod.CREDIT_CARD : t.method === PaymentMethod.CREDIT_CARD)
-                      .map(t => (
-                        <tr key={t.id} className="hover:bg-slate-50 group transition-all">
-                          <td className="px-6 py-4 text-xs text-slate-500">{t.date}</td>
-                          <td className="px-6 py-4">
-                            <span className="text-sm font-bold text-slate-700 block">{t.description}</span>
-                            <span className="text-[9px] text-slate-400 font-bold uppercase">{t.category}</span>
-                          </td>
-                          <td className={`px-6 py-4 text-sm font-black text-right ${t.type === TransactionType.INCOME ? 'text-emerald-500' : 'text-rose-500'}`}>
-                            R$ {t.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex justify-center space-x-3">
-                              <button onClick={() => { setEditingTransaction(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="text-slate-300 hover:text-blue-500 transition-colors">✎</button>
-                              <button onClick={() => handleDeleteTransaction(t.id)} className="text-slate-300 hover:text-rose-500 transition-colors">🗑</button>
-                            </div>
-                          </td>
+              {activeTab === 'transactions' ? (
+                <div className="bg-white rounded-[2.5rem] shadow-xl border border-slate-100 overflow-hidden">
+                  <div className="p-8 border-b border-slate-50 font-black text-slate-800 uppercase text-[10px] tracking-widest bg-slate-50/50">
+                    Transações Recentes
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="bg-slate-50/50 text-slate-400 text-[10px] uppercase font-black">
+                        <tr>
+                          <th className="px-8 py-5">Data</th>
+                          <th className="px-8 py-5">Descrição</th>
+                          <th className="px-8 py-5 text-right">Valor</th>
+                          <th className="px-8 py-5 text-center">Ações</th>
                         </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {transactions
+                          .filter(t => t.method !== PaymentMethod.CREDIT_CARD)
+                          .map(t => (
+                            <tr key={t.id} className="hover:bg-slate-50 group transition-all">
+                              <td className="px-8 py-5 text-xs text-slate-500 font-medium">{t.date}</td>
+                              <td className="px-8 py-5">
+                                <span className="text-sm font-bold text-slate-700 block">{t.description}</span>
+                                <span className="text-[9px] text-slate-400 font-black uppercase tracking-widest">{t.category}</span>
+                              </td>
+                              <td className={`px-8 py-5 text-sm font-black text-right ${t.type === TransactionType.INCOME ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                R$ {t.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </td>
+                              <td className="px-8 py-5">
+                                <div className="flex justify-center space-x-3">
+                                  <button onClick={() => { setEditingTransaction(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="p-2 text-slate-300 hover:text-blue-500 hover:bg-blue-50 rounded-xl transition-all">✎</button>
+                                  <button onClick={() => handleDeleteTransaction(t.id)} className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all">🗑</button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        {transactions.filter(t => t.method !== PaymentMethod.CREDIT_CARD).length === 0 && (
+                          <tr><td colSpan={4} className="px-8 py-12 text-center text-slate-400 italic text-sm">Nenhum lançamento em conta encontrado.</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <CreditCardView 
+                  transactions={transactions} 
+                  cards={cards} 
+                  onAddCard={handleAddCard}
+                  onEditTransaction={(t) => { setEditingTransaction(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  onDeleteTransaction={handleDeleteTransaction}
+                />
+              )}
             </div>
           </div>
         )}
@@ -194,24 +214,24 @@ const App: React.FC = () => {
               <div className="lg:col-span-1">
                 <InvestmentForm onAdd={handleAddInvestment} />
               </div>
-              <div className="lg:col-span-2 bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
-                <div className="p-6 border-b border-slate-50 font-bold text-slate-800 uppercase text-xs tracking-widest">Minha Carteira</div>
+              <div className="lg:col-span-2 bg-white rounded-[2.5rem] shadow-xl border border-slate-100 overflow-hidden">
+                <div className="p-8 border-b border-slate-50 font-black text-slate-800 uppercase text-[10px] tracking-widest bg-slate-50/50">Minha Carteira</div>
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 text-slate-400 uppercase text-[10px] font-black">
+                  <thead className="bg-slate-50/50 text-slate-400 uppercase text-[10px] font-black">
                     <tr>
-                      <th className="px-6 py-4">Ativo</th>
-                      <th className="px-6 py-4 text-center">Quantidade</th>
-                      <th className="px-6 py-4 text-right">Valor Atual</th>
-                      <th className="px-6 py-4 text-center">Ações</th>
+                      <th className="px-8 py-5">Ativo</th>
+                      <th className="px-8 py-5 text-center">Quantidade</th>
+                      <th className="px-8 py-5 text-right">Valor Atual</th>
+                      <th className="px-8 py-5 text-center">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
                     {investments.map(i => (
                       <tr key={i.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-6 py-4 font-bold text-slate-700">{i.assetName}</td>
-                        <td className="px-6 py-4 text-center text-slate-500">{i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 8 }) || '-'}</td>
-                        <td className="px-6 py-4 text-right font-black">R$ {i.currentValue.toLocaleString('pt-BR')}</td>
-                        <td className="px-6 py-4 text-center">
+                        <td className="px-8 py-5 font-bold text-slate-700">{i.assetName}</td>
+                        <td className="px-8 py-5 text-center text-slate-500">{i.quantity?.toLocaleString('pt-BR', { maximumFractionDigits: 8 }) || '-'}</td>
+                        <td className="px-8 py-5 text-right font-black">R$ {i.currentValue.toLocaleString('pt-BR')}</td>
+                        <td className="px-8 py-5 text-center">
                           <button onClick={() => handleDeleteInvestment(i.id)} className="text-rose-200 hover:text-rose-600 transition-colors">🗑</button>
                         </td>
                       </tr>
