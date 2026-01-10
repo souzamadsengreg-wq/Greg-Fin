@@ -8,7 +8,6 @@ import { ImportTool } from './components/ImportTool';
 import { CreditCardView } from './components/CreditCardView';
 import { CategoryManager } from './components/CategoryManager';
 import { InvestmentGoals } from './components/InvestmentGoals';
-import { getFinancialAdvice } from './services/gemini';
 import { EXPENSE_CATEGORIES as DEFAULT_EXPENSES, INCOME_CATEGORIES as DEFAULT_INCOME } from './constants';
 
 const Icons = {
@@ -18,7 +17,8 @@ const Icons = {
   Investments: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>,
   Categories: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7h.01M7 11h.01M7 15h.01M11 7h.01M11 11h.01M11 15h.01M15 7h.01M15 11h.01M15 15h.01"></path></svg>,
   Import: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>,
-  AI: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.674a1 1 0 00.922-.606l7-15A1 1 0 0021 0H3a1 1 0 00-.922 1.394l7 15a1 1 0 00.922.606zM12 18v3m0 0h.01M12 21h-3m3 0h3"/></svg>
+  Export: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>,
+  Install: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
 };
 
 type AppTab = 'dashboard' | 'transactions' | 'credit-card' | 'investments' | 'categories' | 'import';
@@ -31,19 +31,29 @@ const App: React.FC = () => {
   const [goals, setGoals] = useState<InvestmentGoal[]>([]);
   const [expenseCategories, setExpenseCategories] = useState<string[]>(DEFAULT_EXPENSES);
   const [incomeCategories, setIncomeCategories] = useState<string[]>(DEFAULT_INCOME);
-  const [advice, setAdvice] = useState<AIAdvice | null>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
   useEffect(() => {
+    // Escuta evento de instalação PWA
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    });
+
     const savedT = localStorage.getItem('gre_t');
     const savedI = localStorage.getItem('gre_i');
     const savedC = localStorage.getItem('gre_c');
     const savedG = localStorage.getItem('gre_g');
+    const savedCE = localStorage.getItem('gre_ce');
+    const savedCI = localStorage.getItem('gre_ci');
+
     if (savedT) setTransactions(JSON.parse(savedT));
     if (savedI) setInvestments(JSON.parse(savedI));
     if (savedC) setCards(JSON.parse(savedC));
     if (savedG) setGoals(JSON.parse(savedG));
+    if (savedCE) setExpenseCategories(JSON.parse(savedCE));
+    if (savedCI) setIncomeCategories(JSON.parse(savedCI));
   }, []);
 
   useEffect(() => {
@@ -51,7 +61,35 @@ const App: React.FC = () => {
     localStorage.setItem('gre_i', JSON.stringify(investments));
     localStorage.setItem('gre_c', JSON.stringify(cards));
     localStorage.setItem('gre_g', JSON.stringify(goals));
-  }, [transactions, investments, cards, goals]);
+    localStorage.setItem('gre_ce', JSON.stringify(expenseCategories));
+    localStorage.setItem('gre_ci', JSON.stringify(incomeCategories));
+  }, [transactions, investments, cards, goals, expenseCategories, incomeCategories]);
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') setDeferredPrompt(null);
+  };
+
+  const handleExportData = () => {
+    const data = {
+      transactions,
+      investments,
+      cards,
+      goals,
+      expenseCategories,
+      incomeCategories,
+      exportDate: new Date().toISOString()
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `backup_greginvest_${new Date().toLocaleDateString().replace(/\//g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleAddTransaction = (newT: Omit<Transaction, 'id'>) => {
     setTransactions(prev => [{ ...newT, id: crypto.randomUUID() }, ...prev]);
@@ -98,12 +136,16 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50">
-      <nav className="w-full md:w-64 bg-slate-900 text-white p-6 flex flex-col sticky top-0 md:h-screen z-50">
-        <div className="mb-10 flex items-center space-x-2">
-          <div className="w-8 h-8 bg-blue-500 rounded-lg flex items-center justify-center font-bold">G</div>
-          <h1 className="text-xl font-bold tracking-tight">GregInvest</h1>
+    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 overflow-hidden">
+      <nav className="w-full md:w-64 bg-slate-900 text-white p-6 flex flex-col sticky top-0 md:h-screen z-50 shrink-0 shadow-2xl">
+        <div className="mb-10 flex items-center space-x-3">
+          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center font-black text-xl shadow-lg shadow-blue-500/20">G</div>
+          <div>
+            <h1 className="text-lg font-black tracking-tight leading-none">GregInvest</h1>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Desktop Suite</p>
+          </div>
         </div>
+        
         <ul className="space-y-1 flex-1">
           {[
             { id: 'dashboard', label: 'Início', icon: <Icons.Dashboard /> },
@@ -119,15 +161,34 @@ const App: React.FC = () => {
                 className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30' : 'text-slate-400 hover:bg-slate-800'}`}
               >
                 {tab.icon}
-                <span className="font-medium text-sm">{tab.label}</span>
+                <span className="font-bold text-xs uppercase tracking-wider">{tab.label}</span>
               </button>
             </li>
           ))}
         </ul>
+
+        <div className="mt-auto pt-6 border-t border-slate-800 space-y-2">
+          {deferredPrompt && (
+            <button
+              onClick={handleInstallClick}
+              className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-emerald-400 hover:bg-emerald-400/10 transition-all border border-emerald-400/20"
+            >
+              <Icons.Install />
+              <span className="font-bold text-[10px] uppercase tracking-widest">Instalar no PC</span>
+            </button>
+          )}
+          <button
+            onClick={handleExportData}
+            className="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-slate-400 hover:bg-slate-800 transition-all"
+          >
+            <Icons.Export />
+            <span className="font-bold text-[10px] uppercase tracking-widest">Backup Local</span>
+          </button>
+        </div>
       </nav>
 
-      <main className="flex-1 p-6 md:p-10 overflow-y-auto">
-        {activeTab === 'dashboard' && <Dashboard transactions={transactions} investments={investments} />}
+      <main className="flex-1 p-6 md:p-10 overflow-y-auto h-screen bg-slate-50/50">
+        {activeTab === 'dashboard' && <Dashboard transactions={transactions} investments={investments} cards={cards} />}
 
         {(activeTab === 'transactions' || activeTab === 'credit-card') && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

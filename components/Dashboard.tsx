@@ -1,20 +1,20 @@
 
 import React from 'react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
-import { Transaction, TransactionType, Investment, PaymentMethod } from '../types';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { Transaction, TransactionType, Investment, PaymentMethod, CreditCard } from '../types';
 import { INVESTMENT_COLORS } from '../constants';
 
 interface DashboardProps {
   transactions: Transaction[];
   investments: Investment[];
+  cards: CreditCard[];
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ transactions, investments }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ transactions, investments, cards }) => {
   const totalIncome = transactions
     .filter(t => t.type === TransactionType.INCOME)
     .reduce((sum, t) => sum + t.amount, 0);
 
-  // IMPORTANTE: Aqui pegamos TODAS as despesas, idependente do método, para o gráfico de categorias
   const allExpenses = transactions.filter(t => t.type === TransactionType.EXPENSE);
   const totalExpense = allExpenses.reduce((sum, t) => sum + t.amount, 0);
 
@@ -28,7 +28,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ transactions, investments 
 
   const totalCurrentValue = investments.reduce((sum, i) => sum + i.currentValue, 0);
   
-  // Saldo real disponível (O que entrou - O que saiu no débito/dinheiro)
   const balance = totalIncome - cashExpenses;
 
   // Mapa de categorias pegando TUDO (Crédito + Débito)
@@ -43,6 +42,26 @@ export const Dashboard: React.FC<DashboardProps> = ({ transactions, investments 
     investmentDataMap[i.type] = (investmentDataMap[i.type] || 0) + i.currentValue;
   });
   const investmentChartData = Object.entries(investmentDataMap).map(([name, value]) => ({ name, value }));
+
+  // Dados para o gráfico de barras dos cartões
+  const creditCardData = cards.map(card => {
+    const spent = transactions
+      .filter(t => t.method === PaymentMethod.CREDIT_CARD && t.cardId === card.id)
+      .reduce((sum, t) => sum + t.amount, 0);
+    
+    // Extraindo a classe tailwind para uma cor hexadecimal aproximada para o gráfico
+    // Se a cor for customizada, poderíamos ter um mapa, mas vamos usar cores vibrantes do tema.
+    return {
+      name: card.name,
+      valor: spent,
+      fill: card.color.includes('purple') ? '#9333ea' : 
+            card.color.includes('blue') ? '#2563eb' : 
+            card.color.includes('rose') ? '#e11d48' : 
+            card.color.includes('emerald') ? '#10b981' : 
+            card.color.includes('amber') ? '#d97706' : 
+            card.color.includes('slate') ? '#1e293b' : '#6366f1'
+    };
+  }).filter(c => c.valor > 0);
 
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#6366f1'];
 
@@ -118,6 +137,50 @@ export const Dashboard: React.FC<DashboardProps> = ({ transactions, investments 
               </ResponsiveContainer>
             ) : (
               <div className="flex items-center justify-center h-full text-slate-400 text-sm">Nenhum investimento cadastrado.</div>
+            )}
+          </div>
+        </div>
+
+        {/* Novo Gráfico de Barras para Cartões de Crédito */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 lg:col-span-2">
+          <h3 className="text-lg font-semibold text-slate-800 mb-6 flex items-center">
+            <svg className="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
+            Gastos por Cartão de Crédito
+          </h3>
+          <div className="h-72">
+            {creditCardData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={creditCardData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis 
+                    dataKey="name" 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fill: '#64748b', fontSize: 12, fontWeight: 600 }}
+                  />
+                  <YAxis 
+                    axisLine={false} 
+                    tickLine={false} 
+                    tick={{ fill: '#64748b', fontSize: 12 }}
+                    tickFormatter={(value) => `R$ ${value}`}
+                  />
+                  <Tooltip 
+                    cursor={{ fill: '#f8fafc' }}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}
+                    formatter={(value: number) => [`R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, 'Gasto']}
+                  />
+                  <Bar dataKey="valor" radius={[8, 8, 0, 0]} barSize={40}>
+                    {creditCardData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
+                <svg className="w-12 h-12 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
+                <p className="text-sm">Nenhum gasto em cartão registrado.</p>
+              </div>
             )}
           </div>
         </div>
